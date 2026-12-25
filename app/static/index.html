@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231f5c3f'/><path d='M9 21c0-7 6-11 14-11-1 8-6 13-14 11z' fill='%23f4c542'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main id="auth" class="auth" hidden>
+  <h1>Twiggy Genie</h1>
+  <p>Tell Genie what you feel like eating. Your diet and allergies are always respected.</p>
+  <form id="auth-form">
+    <label>Email <input name="email" type="email" autocomplete="email" required></label>
+    <label>Password <input name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+    <div id="signup-fields" hidden></div>
+    <p id="auth-error" class="error" role="alert"></p>
+    <button class="primary" id="auth-submit">Log in</button>
+  </form>
+  <button class="link" id="auth-switch">New here? Create an account</button>
+</main>
+
+<div id="app" class="app" hidden>
+  <header>
+    <strong>Twiggy Genie</strong>
+    <span id="who"></span>
+    <nav>
+      <button id="open-profile">Profile</button>
+      <button id="new-chat">New chat</button>
+      <button id="logout">Log out</button>
+    </nav>
+  </header>
+
+  <section class="chat" aria-label="Chat">
+    <div id="messages" aria-live="polite"></div>
+    <form id="chat-form">
+      <button type="button" id="mic" title="Speak your order" aria-label="Speak your order" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <input id="chat-input" placeholder="Something spicy under ₹300…" maxlength="1000" autocomplete="off" aria-label="Message">
+      <button class="primary" id="send">Send</button>
+    </form>
+  </section>
+
+  <aside aria-label="Cart and orders">
+    <h2>Cart</h2>
+    <div id="cart"></div>
+    <h2>Latest order</h2>
+    <div id="order"></div>
+  </aside>
+</div>
+
+<dialog id="profile">
+  <form id="profile-form">
+    <h2>Your profile</h2>
+    <div id="profile-fields"></div>
+    <p id="profile-error" class="error" role="alert"></p>
+    <div class="row"><button type="button" id="close-profile">Close</button><button class="primary">Save</button></div>
+  </form>
+  <hr>
+  <h2>Use Twiggy from another assistant</h2>
+  <p>Add this server in Cursor, Claude Desktop or MCP Inspector, with a bearer token.</p>
+  <code id="mcp-url"></code>
+  <button id="copy-token">Copy a 30-day token</button>
+</dialog>
+
+<template id="profile-template">
+  <label>Name <input name="name" maxlength="80" autocomplete="name"></label>
+  <label>City <select name="city"><option>Bengaluru<option>Chennai<option>Delhi<option>Hyderabad<option>Mumbai<option>Pune</select></label>
+  <label>Delivery address <input name="address" maxlength="300" autocomplete="street-address"></label>
+  <label>Diet <select name="diet"><option value="nonveg">Non-veg<option value="eggetarian">Eggetarian<option value="veg">Veg<option value="jain">Jain</select></label>
+  <fieldset><legend>Allergens to avoid</legend>
+    <label><input type="checkbox" name="allergens" value="peanut">Peanut</label>
+    <label><input type="checkbox" name="allergens" value="tree_nut">Tree nuts</label>
+    <label><input type="checkbox" name="allergens" value="dairy">Dairy</label>
+    <label><input type="checkbox" name="allergens" value="gluten">Gluten</label>
+    <label><input type="checkbox" name="allergens" value="egg">Egg</label>
+    <label><input type="checkbox" name="allergens" value="soy">Soy</label>
+    <label><input type="checkbox" name="allergens" value="shellfish">Shellfish</label>
+  </fieldset>
+  <label>Usual budget per order (₹) <input name="budget" type="number" min="1" max="100000" value="500" required></label>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
