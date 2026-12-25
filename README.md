@@ -84,7 +84,7 @@ Or log in to the web app, open **Profile** and choose **Copy a 30-day token**.
 Not run yet.
 <!-- EVALS END -->
 
-**One failure and what changed:** TODO after the first run.
+**One failure and what changed:** Asked for a peach iced tea, Genie searched many times and then blamed the user's dairy allergy. The dataset has no drinks: the model only saw "0 results" and guessed a reason. Search now returns the true reason, and Genie is told every kind of dish Twiggy sells. Found by hand, then added as eval case x5
 
 ## Known limits
 

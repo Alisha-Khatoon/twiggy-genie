@@ -137,3 +137,14 @@ def test_order_lifecycle(new_user, dish):
     simulator.tick()
     done = services.track(user, three)
     assert [h["status"] for h in done.history] == ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+
+
+@pytest.mark.parametrize("profile,search,status", [
+    ({}, {"query": "peach iced tea"}, "NOT_ON_TWIGGY"), ({}, {"cuisine": "Beverages"}, "NOT_ON_TWIGGY"),
+    ({"city": "Hyderabad"}, {"query": "something sweet"}, "NOT_IN_CITY"),
+    ({"city": "Chennai", "allergens": ["shellfish"]}, {"query": "prawn"}, "BLOCKED_BY_PROFILE"),
+    ({}, {"query": "masala dosa", "max_price": 5}, "OUTSIDE_FILTERS"), ({}, {"query": "masala dosa"}, "FOUND"),
+])
+def test_search_gives_the_true_reason(new_user, profile, search, status):
+    user, _ = new_user(**profile)
+    assert services.search(user, **search).status == status

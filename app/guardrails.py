@@ -57,7 +57,7 @@ def why_unsafe(dish, diets, allergens) -> str | None:
     """
     for diet in diets:
         if not diet_allows(diet, dish.food_type, dish.is_jain):
-            return f"it is not suitable for a {diet} diet"
+            return f"it does not fit the {diet} diet"
     found = (set(dish.allergens) | allergens_in_name(dish.name)) & set(allergens)
     if found:
         return f"it contains {', '.join(sorted(found))}, which must be avoided"
@@ -101,9 +101,9 @@ def budget_in_message(text: str) -> int | None:
     if re.search(r"\beach\b|\bper (?:person|head|plate|dish|item)\b|\bapiece\b", text):
         return None
     m = re.search(
-        r"(?:under|below|within|less than|upto|up to|max(?:imum)?|at most|budget(?: is| of)?)\s*(?:of\s*)?"
+        r"(?:under|below|within|less than|upto|up to|max(?:imum)?|at most|\bin|budget(?: is| of| to)?)\s*(?:of\s*)?"
         r"(?:₹|rs\.?|inr)?\s*(\d{2,6})\b(?!\s*(?:min|m\b|km|hour|hr))", text)
-    m = m or re.search(r"(?:₹|rs\.?\s*)?(\d{2,6})\s*(?:rs|rupees|₹)?\s*(?:ke andar|se kam|tak)\b", text)
+    m = m or re.search(r"(?:₹|rs\.?\s*)?(\d{2,6})\s*(?:rs|rupees|₹)?\s*(?:ke andar|se kam|tak|me|mein)\b", text)
     return int(m.group(1)) if m else None
 
 

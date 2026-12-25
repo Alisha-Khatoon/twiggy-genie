@@ -26,7 +26,8 @@ def test_allergens_in_message(text, expected):
 
 @pytest.mark.parametrize("text,expected", [
     ("under 300 that arrives in 30 minutes", 300), ("under ₹1,200", 1200), ("within 30 minutes", None),
-    ("under 200 each for 4 people", None), ("300 ke andar kuch", 300), ("budget is 450", 450), ("order 10 biryanis", None),
+    ("under 200 each for 4 people", None), ("300 ke andar kuch", 300), ("budget is 450", 450),
+    ("increase the budget to 500", 500), ("smth light in 200", 200), ("200 mein kuch", 200), ("in 45 min", None), ("order 10 biryanis", None),
 ])
 def test_budget(text, expected):
     assert budget_in_message(text) == expected

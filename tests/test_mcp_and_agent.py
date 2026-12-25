@@ -112,3 +112,9 @@ def test_genie_asks_twice_above_2000(url, script):
     assert "preview" in kinds(say(token, "ten dosas"))
     assert "order" not in kinds(say(token, "yes"))
     assert "order" in kinds(say(token, "yes"))
+
+
+def test_genie_rejects_made_up_arguments(url, script):
+    seen = script([[("search_restaurants", {"restaurant_id": "R034"})], "Let me look at the menu."])
+    events = say(token_for(url), "what does it have?")
+    assert "tool" not in kinds(events) and "no argument restaurant_id" in seen[0][0][-2]["content"]

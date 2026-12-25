@@ -34,6 +34,8 @@ class RestaurantHit(RestaurantOut):
 
 
 class SearchResult(BaseModel):
+    status: Literal["FOUND", "CLOSEST_MATCHES", "NOT_ON_TWIGGY", "NOT_IN_CITY", "CLOSED_NOW", "BLOCKED_BY_PROFILE", "OUTSIDE_FILTERS"] = Field(
+        description="Why the search came out this way. Tell the user this reason and no other")
     restaurants: list[RestaurantHit]
     total_matching_dishes: int
     note: str

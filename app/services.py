@@ -6,6 +6,7 @@ import math
 import re
 import time
 from collections import Counter
+from functools import lru_cache
 
 from sqlalchemy import delete, func, select, update
 
@@ -77,7 +78,7 @@ def _restaurant_fields(user, r: Restaurant) -> dict:
                 open_hours=r.open_hours, distance_km=round(_distance(user, r), 1))
 
 
-_STOPWORDS = {"a", "an", "the", "some", "of", "with", "for", "and", "or", "food", "dish", "dishes", "please", "order", "from", "me", "something"}
+_STOPWORDS = {"a", "an", "the", "some", "of", "with", "for", "and", "or", "food", "dish", "dishes", "please", "order", "from", "me", "something", "kuch"}
 
 
 def _tokens(text: str) -> set[str]:
@@ -85,7 +86,48 @@ def _tokens(text: str) -> set[str]:
     return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words} - _STOPWORDS
 
 
+def _text(d: Dish) -> set[str]:
+    return _tokens(f"{d.name} {d.restaurant.name} {d.restaurant.cuisine}")
+
+
+@lru_cache
+def dish_kinds() -> list[str]:
+    """Every kind of dish on Twiggy, without size labels. The catalogue is fixed, so this is read once."""
+    with Session() as db:
+        return sorted({name.split(" (")[0] for name in db.scalars(select(Dish.name))})
+
+
+def open_cuisines(city: str) -> list[str]:
+    with Session() as db:
+        return sorted(set(db.scalars(select(Restaurant.cuisine).where(Restaurant.city == city, Restaurant.is_open))))
+
+
 # ---------- Search and menu ----------
+
+def _why_missing(db, user, wanted: set[str], cuisine: str, diets, avoid) -> tuple[str, str]:
+    """The true reason a search has no exact match: relax one rule at a time and see where dishes appear.
+
+    Without this the model only sees "0 results" and guesses a reason, such as the user's allergies.
+    """
+    stmt = select(Dish).join(Dish.restaurant)
+    if cuisine:
+        stmt = stmt.where(func.lower(Restaurant.cuisine).contains(cuisine.lower().rstrip("s")))
+    dishes = [d for d in db.scalars(stmt) if wanted <= _text(d)]
+    if not dishes:
+        return "NOT_ON_TWIGGY", "No restaurant on Twiggy sells this, in any city. Diet, allergens, budget and area are not the reason."
+    here = [d for d in dishes if d.restaurant.city == user.city]
+    if not here:
+        return "NOT_IN_CITY", f"Not sold in {user.city}. Diet, allergens and budget are not the reason."
+    here = [d for d in here if d.restaurant.is_open]
+    if not here:
+        return "CLOSED_NOW", "Only sold by restaurants that are closed right now."
+    reasons = {d.id: why_unsafe(d, diets, avoid) for d in here}
+    safe = [d for d in here if not reasons[d.id]]
+    if not safe:
+        return "BLOCKED_BY_PROFILE", f"Sold in {user.city}, but blocked: {'; '.join(sorted(set(reasons.values())))}."
+    cheapest, fastest = min(d.price for d in safe), min(_eta(user, d.restaurant, d.prep_minutes) for d in safe)
+    return "OUTSIDE_FILTERS", f"Available and safe, but not within the filters. Cheapest is ₹{cheapest}, fastest is {fastest} minutes."
+
 
 def search(user_id: str, query="", cuisine="", diet=None, max_price=None, min_rating=None, max_eta_minutes=None,
            min_spice=None, max_spice=None, avoid_allergens=None, sort="rating", limit=6) -> SearchResult:
@@ -107,16 +149,19 @@ def search(user_id: str, query="", cuisine="", diet=None, max_price=None, min_ra
         if max_eta_minutes is not None:
             found = [d for d in found if _eta(user, d.restaurant, d.prep_minutes) <= max_eta_minutes]
 
-        wanted, note = _tokens(query), "All dishes shown fit the user's diet and allergens. Closed restaurants are left out."
+        wanted, status, note = _tokens(query), "FOUND", "All dishes shown fit the user's diet and allergens. Closed restaurants are left out."
+        if wanted and wanted <= {"sweet", "meetha", "mithai"}:   # but "Sweet Co 111" is a restaurant name
+            wanted = {"dessert"}
         if wanted:
-            score = {d.id: len(wanted & _tokens(f"{d.name} {d.restaurant.name} {d.restaurant.cuisine}")) for d in found}
+            score = {d.id: len(wanted & _text(d)) for d in found}
             best = max(score.values(), default=0)
             found = [d for d in found if score[d.id] == best and best > 0]
             if found and best < len(wanted):
-                note += " No exact match for the query: these are the closest. Tell the user that."
+                status = "CLOSEST_MATCHES"
+                note = f"No exact match. {_why_missing(db, user, wanted, cuisine, diets, avoid)[1]} These are only the closest: tell the user that."
         if not found:
-            return SearchResult(restaurants=[], total_matching_dishes=0,
-                                note="Nothing available matches these filters and the user's diet and allergens. Say so; never invent a dish.")
+            status, note = _why_missing(db, user, wanted, cuisine, diets, avoid)
+            return SearchResult(status=status, restaurants=[], total_matching_dishes=0, note=note)
 
         keys = {"price": lambda d: (d.price, -d.rating), "eta": lambda d: (_eta(user, d.restaurant, d.prep_minutes), -d.rating),
                 "rating": lambda d: (-d.rating, d.price)}
@@ -125,7 +170,7 @@ def search(user_id: str, query="", cuisine="", diet=None, max_price=None, min_ra
             groups.setdefault(d.restaurant_id, []).append(d)
         hits = [RestaurantHit(**_restaurant_fields(user, ds[0].restaurant), matching_dishes=[_dish_out(user, d) for d in ds[:3]])
                 for ds in list(groups.values())[:limit]]
-        return SearchResult(restaurants=hits, total_matching_dishes=len(found), note=note)
+        return SearchResult(status=status, restaurants=hits, total_matching_dishes=len(found), note=note)
 
 
 def menu(user_id: str, restaurant_id: str, diet=None, avoid_allergens=None) -> MenuResult:
