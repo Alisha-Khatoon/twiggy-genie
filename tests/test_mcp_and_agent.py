@@ -118,3 +118,24 @@ def test_genie_rejects_made_up_arguments(url, script):
     seen = script([[("search_restaurants", {"restaurant_id": "R034"})], "Let me look at the menu."])
     events = say(token_for(url), "what does it have?")
     assert "tool" not in kinds(events) and "no argument restaurant_id" in seen[0][0][-2]["content"]
+
+
+def test_genie_does_not_offer_a_declined_dish_again(url, script):
+    token = token_for(url)
+    user = read_token(token)["sub"]
+    name = services.add_to_cart(user, "D0001").items[0].name
+    services.clear_cart(user)
+    seen = script([[("add_to_cart", {"dish_id": "D0001"})], "Here you go.", [("add_to_cart", {"dish_id": "D0001"})], "What about something else?"])
+    say(token, "something light")
+    events = say(token, "nope. smth else")
+    assert "just said no to" in seen[2][0][-2]["content"] and services.cart(user).items[0].quantity == 1
+    assert "preview" not in kinds(events)
+    script([[("add_to_cart", {"dish_id": "D0001", "mode": "set"})], "OK."])
+    assert "preview" in kinds(say(token, f"ok fine, {services.dish_kind(name)}"))
+
+
+def test_unsafe_dish_kinds_are_marked_blocked(url):
+    from app.db import Session, User
+    with Session() as db:
+        kinds_ = services.dish_kinds(db.get(User, read_token(token_for(url, diet="eggetarian", allergens=["dairy"]))["sub"]))
+    assert "Aloo Paratha" in kinds_["blocked"] and "Butter Chicken" in kinds_["blocked"] and "Idli Sambar" in kinds_["safe"]

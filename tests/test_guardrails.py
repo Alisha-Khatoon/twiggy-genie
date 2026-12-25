@@ -1,6 +1,6 @@
 import pytest
 
-from app.guardrails import (allergens_in_message, budget_in_message, canonical_allergens, diet_in_message, is_yes,
+from app.guardrails import (allergens_in_message, budget_in_message, canonical_allergens, diet_in_message, is_no, is_yes,
                             minutes_in_message)
 
 
@@ -40,3 +40,11 @@ def test_other_parsing():
     assert diet_in_message("I'm not vegetarian") is None
     assert minutes_in_message("arrives in 30 minutes") == 30
     assert canonical_allergens(["Peanuts", "groundnut", "Milk", "Tree Nuts"]) == ["dairy", "peanut", "tree_nut"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("nope. smth else", True), ("no", True), ("nahi", True), ("something else", True), ("no, I want chinese", True), ("i don't like this", True),
+    ("no onions please", False), ("make it two", False), ("yes", False), ("north indian", False), ("something spicy", False),
+])
+def test_is_no(text, expected):
+    assert is_no(text) == expected

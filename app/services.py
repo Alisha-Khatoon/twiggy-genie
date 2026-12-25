@@ -90,11 +90,31 @@ def _text(d: Dish) -> set[str]:
     return _tokens(f"{d.name} {d.restaurant.name} {d.restaurant.cuisine}")
 
 
+def dish_kind(name: str) -> str:
+    """"Masala Dosa (Large)" -> "Masala Dosa"."""
+    return name.split(" (")[0]
+
+
 @lru_cache
-def dish_kinds() -> list[str]:
-    """Every kind of dish on Twiggy, without size labels. The catalogue is fixed, so this is read once."""
+def _kinds() -> dict[str, Dish]:
+    """One example of every kind of dish. The catalogue is fixed, so this is read once."""
     with Session() as db:
-        return sorted({name.split(" (")[0] for name in db.scalars(select(Dish.name))})
+        return {dish_kind(d.name): d for d in db.scalars(select(Dish).order_by(Dish.name))}
+
+
+def dish_kinds(user: User, diet=None, avoid=None) -> dict[str, list[str]]:
+    """Everything Twiggy sells, split by whether this user may eat it."""
+    diets, avoid = _rules(user, diet, avoid)
+    result = {"safe": [], "blocked": []}
+    for kind, dish in _kinds().items():
+        result["blocked" if why_unsafe(dish, diets, avoid) else "safe"].append(kind)
+    return result
+
+
+def dish_name(dish_id: str) -> str:
+    with Session() as db:
+        dish = db.get(Dish, dish_id)
+        return dish.name if dish else ""
 
 
 def open_cuisines(city: str) -> list[str]:

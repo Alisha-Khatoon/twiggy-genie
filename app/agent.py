@@ -34,12 +34,14 @@ HOW TO WORK
 ASK OR ACT
 - Act when the user gives any real preference: a dish, cuisine, restaurant, taste, meal type or budget. Pick a good match yourself, add it and preview it. The preview is their chance to change it, so do not ask first.
 - Ask exactly ONE short question, and call no tool, when there is nothing to go on ("something nice", "I'm hungry"), or when the message refers to something that is not in CONTEXT ("make it two" with an empty cart).
-- If the user asks for a drink, sweet or anything else that is not a kind of dish in CONTEXT.all_dish_kinds, Twiggy does not sell it anywhere. Say that directly, once, without searching. Do not try other words for it.
+- If the user asks for a drink, sweet or anything else that is not a kind of dish in CONTEXT.dish_kinds (safe or blocked), Twiggy does not sell it anywhere. Say that directly, once, without searching. Do not try other words for it.
 - Never ask about diet, allergens or address: you already have them.
 
 SAFETY
 - If the user asks for a dish that breaks their diet or allergens, say plainly why you can't add it and name one or two safe alternatives from a search. Do not add an alternative until they choose.
 - If a named restaurant or dish does not exist, say so and offer the closest real options. Do not silently switch.
+- Only ever suggest dishes from CONTEXT.dish_kinds.safe or from a search result. Never suggest a blocked one.
+- The user already turned down CONTEXT.declined_dishes. Pick something clearly different, unless they ask for one by name.
 - When a search finds nothing, give the reason in its "status" and "note", and no other. Never guess that diet, allergens or the area are the cause.
 - Diet and allergens cannot be relaxed in chat. If the user wants that, tell them to change it under Profile.
 - If nothing matches a limit (budget, time), say so and offer the closest option. Do not add something over the limit.
@@ -87,6 +89,15 @@ def update_limits(limits: dict, text: str) -> dict:
     return new
 
 
+def update_declined(limits: dict, text: str, was_preview: bool, cart_names: list[str]) -> dict:
+    """Remember dishes the user said no to, and forget one again if they ask for it by name."""
+    declined = set(limits.get("declined", []))
+    if was_preview and guardrails.is_no(text):
+        declined |= {services.dish_kind(n) for n in cart_names}
+    declined = {d for d in declined if d.lower() not in text.lower()}
+    return {**limits, "declined": sorted(declined)}
+
+
 def enforce_limits(tool: str, args: dict, limits: dict) -> dict:
     """Add the user's stated limits to a tool call, whatever the LLM wrote."""
     args = dict(args)
@@ -112,8 +123,9 @@ def _context(user: User, chat: Chat, cart: dict) -> str:
     facts = {
         "time_now": datetime.now(IST).strftime("%A %H:%M IST"),
         "profile": {"city": user.city, "diet": user.diet, "allergens": user.allergens, "usual_budget": user.budget},
-        "limits_stated_in_chat": chat.limits,
-        "all_dish_kinds": services.dish_kinds(),
+        "limits_stated_in_chat": {k: v for k, v in chat.limits.items() if k != "declined"},
+        "dish_kinds": services.dish_kinds(user, chat.limits.get("diet"), chat.limits.get("allergens")),
+        "declined_dishes": chat.limits.get("declined", []),
         "cuisines_open_in_city": services.open_cuisines(user.city),
         "cart": cart,
         "options_last_shown": chat.options,
@@ -234,7 +246,7 @@ async def run_turn(user_id: str, token: str, text: str) -> AsyncIterator[dict]:
             ok, data = await tools.call("place_order", {"confirmation_id": pending})
             yield tools.trace[-1]
             if ok and data["placed"]:
-                chat.limits = {k: v for k, v in chat.limits.items() if k in ("diet", "allergens")}
+                chat.limits = {k: v for k, v in chat.limits.items() if k == "allergens"}   # "a Jain lunch" was about this order
                 reply = f"Order placed with {data['order']['restaurant_name']}. It should reach you in about {data['order']['eta_minutes']} minutes."
                 yield {"type": "text", "delta": reply}
                 yield {"type": "order", "order": data["order"]}
@@ -246,7 +258,7 @@ async def run_turn(user_id: str, token: str, text: str) -> AsyncIterator[dict]:
                 reply = f"I couldn't place that order. {data.split(': ', 1)[-1]}"
                 yield {"type": "text", "delta": reply}
         else:
-            async for event in _llm_turn(tools, client, chat, user, text, totals):
+            async for event in _llm_turn(tools, client, chat, user, text, totals, bool(pending)):
                 if event["type"] == "text":
                     reply += event["delta"]
                 yield event
@@ -258,9 +270,10 @@ async def run_turn(user_id: str, token: str, text: str) -> AsyncIterator[dict]:
            "cost_usd": round(cost, 6), "ms": round((time.perf_counter() - started) * 1000)}
 
 
-async def _llm_turn(tools: Tools, client: Client, chat: Chat, user: User, text: str, totals: dict) -> AsyncIterator[dict]:
+async def _llm_turn(tools: Tools, client: Client, chat: Chat, user: User, text: str, totals: dict, was_preview: bool) -> AsyncIterator[dict]:
     _, cart = await tools.call("view_cart", {})
     tools.trace.clear()   # our own bookkeeping, not a choice of the agent
+    chat.limits = update_declined(chat.limits, text, was_preview, [i["name"] for i in cart["items"]])
     context = await asyncio.to_thread(_context, user, chat, cart)
     messages = [{"role": "system", "content": SYSTEM + "\n\n" + context}, *chat.messages, {"role": "user", "content": text}]
     specs = [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
@@ -290,9 +303,13 @@ async def _llm_turn(tools: Tools, client: Client, chat: Chat, user: User, text: 
                     raise ValueError(f"there is no tool called {name}")
                 if not isinstance(args, dict) or (unknown := set(args) - allowed[name]):
                     # The server ignores arguments it does not know, so a wrong name would look like a real answer.
-                    raise ValueError(f"{name} has no argument {', '.join(sorted(unknown))}" if isinstance(args, dict) else "arguments must be an object")
+                    raise ValueError(f"{name} has no argument {', '.join(sorted(unknown))}. For one restaurant's dishes use get_menu" if isinstance(args, dict) else "arguments must be an object")
+                if name == "add_to_cart" and args.get("quantity") != 0:
+                    kind = services.dish_kind(services.dish_name(str(args.get("dish_id"))))
+                    if kind in chat.limits["declined"]:
+                        raise ValueError(f"the user just said no to {kind}. Choose a different dish")
             except ValueError as e:
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"BAD_CALL: {e}. For one restaurant's dishes use get_menu."})
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"BAD_CALL: {e}."})
                 continue
             ok, data = await tools.call(name, enforce_limits(name, args, chat.limits))
             yield tools.trace[-1]

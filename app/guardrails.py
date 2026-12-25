@@ -117,6 +117,12 @@ _YES_PHRASES = ("go ahead", "place it", "order it", "place order", "place the or
 _FILLER = {"please", "pls", "plz", "go", "ahead", "place", "it", "the", "order", "do", "now", "kar", "hai", "thanks", "thank", "you", "that", "this", "genie", "looks", "good"}
 
 
+def is_no(text: str) -> bool:
+    """Is the user turning down what they were just shown? "No onions" is not that, so "no" must stand alone."""
+    return bool(re.match(r"\s*(?:nope|nah|nahi|nhi|no\s*(?:$|[,.!]|thanks|thank)|(?:some?thing|smth|anything|kuch) (?:else|different|aur)"
+                         r"|not (?:this|that|it)\b|(?:i )?(?:don'?t|dont) (?:want|like) (?:this|that|it)\b)", text.lower().replace("’", "'")))
+
+
 def is_yes(text: str) -> bool:
     """Strict on purpose. "yes but make it two" is an edit, not a yes."""
     words = re.findall(r"[a-z0-9']+", text.lower())
