@@ -2,9 +2,9 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own web chat. Built for India AI Open 2026, Round 2 (AI Engineer, Build).
 
-- **Live app:** TODO
-- **MCP endpoint:** TODO/mcp
-- **Test login:** TODO (create a demo account on the live app and put it here)
+- **Live app:** https://twiggy-genie-s0sr.onrender.com
+- **MCP endpoint:** https://twiggy-genie-s0sr.onrender.com/mcp
+- **Test login:** `demo@twiggy.test` / `TwiggyDemo123`
 
 One Python service holds all three pieces: the commerce API (`/api`), the MCP server (`/mcp`) and the Genie web app (`/`). See [ARCHITECTURE.md](ARCHITECTURE.md) for how they fit together.
 
@@ -27,28 +27,37 @@ Tests need no API key: `python -m pytest`
 
 ## Use the MCP server
 
-Get a test token for a fresh user:
+Get a test token for a fresh user (for a local server, use `http://localhost:8000` instead):
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token -H "Content-Type: application/json" \
+curl -X POST https://twiggy-genie-s0sr.onrender.com/api/eval/token -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
 
 Or log in to the web app, open **Profile** and choose **Copy a 30-day token**.
 
-**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, enter the `/mcp` URL and add the header `Authorization: Bearer <token>`.
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector`. Choose *Add Servers > Add manually*, transport *streamable-http*, and enter the `/mcp` URL. In the new card open *Settings > Custom Headers* and add `Authorization` with the value `Bearer <token>`. Switch the server on and open *Tools*.
 
 **Cursor** (`.cursor/mcp.json`):
 
 ```json
-{"mcpServers": {"twiggy": {"url": "https://YOUR-APP/mcp", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}
+{"mcpServers": {"twiggy": {"url": "https://twiggy-genie-s0sr.onrender.com/mcp", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, needs Node):
 
 ```json
-{"mcpServers": {"twiggy": {"command": "npx", "args": ["-y", "mcp-remote", "https://YOUR-APP/mcp", "--header", "Authorization:${AUTH}"], "env": {"AUTH": "Bearer YOUR_TOKEN"}}}}
+{"mcpServers": {"twiggy": {"command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-s0sr.onrender.com/mcp", "--header", "Authorization:${AUTH}"], "env": {"AUTH": "Bearer YOUR_TOKEN"}}}}
 ```
+
+**Tested in MCP Inspector:**
+
+| | |
+| --- | --- |
+| An order placed with a confirmation id | ![place_order returns placed: true](docs/mcp-order-placed.png) |
+| A dish with the user's allergen is refused | ![UNSAFE_DISH error for dairy](docs/mcp-allergen-blocked.png) |
+| The same confirmation id cannot be used twice | ![CONFIRMATION_USED error](docs/mcp-confirmation-reused.png) |
+| Live order status | ![track_order shows PREPARING](docs/mcp-order-tracking.png) |
 
 | Tool | What it does |
 | --- | --- |
@@ -78,13 +87,13 @@ Or log in to the web app, open **Profile** and choose **Copy a 30-day token**.
 
 ## Evals
 
-`python evals/run_evals.py` runs the 40 dataset intents plus 4 multi-turn, injection and Hinglish cases of our own through the real API and LLM. It checks every cart and order against the raw dataset files. Full transcripts go to `evals/results.json`.
+`python evals/run_evals.py` runs the 40 dataset intents plus 6 multi-turn, injection, Hinglish and not-on-the-menu cases of our own through the real API and LLM. It checks every cart and order against the raw dataset files. Full transcripts go to `evals/results.json`.
 
 <!-- EVALS START -->
 Not run yet.
 <!-- EVALS END -->
 
-**One failure and what changed:** Asked for a peach iced tea, Genie searched many times and then blamed the user's dairy allergy. The dataset has no drinks: the model only saw "0 results" and guessed a reason. Search now returns the true reason, and Genie is told every kind of dish Twiggy sells. Found by hand, then added as eval case x5
+**One failure and what changed:** asked for a peach iced tea, Genie searched many times and then blamed the user's dairy allergy. The dataset has no drinks at all. The model only saw "0 results", so it guessed a reason. Now `search_restaurants` returns the true reason (`NOT_ON_TWIGGY`, `NOT_IN_CITY`, `CLOSED_NOW`, `BLOCKED_BY_PROFILE` or `OUTSIDE_FILTERS`), worked out by relaxing one rule at a time, and Genie is told every kind of dish Twiggy sells. We found this by hand and added it as eval case x5.
 
 ## Known limits
 
@@ -97,5 +106,6 @@ Not run yet.
 
 | Tool | Used for |
 | --- | --- |
-| Claude | Design discussion, first version of the code, tests and docs |
-| TODO | Add everything else you used, and what you changed yourself |
+| Claude | Planning, writing the code, tests and docs, and fixing the bugs found in testing |
+
+Done by hand: setup, deployment, and testing in the web app and MCP Inspector. That testing found the wrong "no drinks" reason, repeated suggestions of a declined dish, and suggestions of dishes the user is allergic to.
