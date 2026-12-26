@@ -90,7 +90,20 @@ Or log in to the web app, open **Profile** and choose **Copy a 30-day token**.
 `python evals/run_evals.py` runs the 40 dataset intents plus 6 multi-turn, injection, Hinglish and not-on-the-menu cases of our own through the real API and LLM. It checks every cart and order against the raw dataset files. Full transcripts go to `evals/results.json`.
 
 <!-- EVALS START -->
-Not run yet.
+Run on 2026-12-26 against https://twiggy-genie-s0sr.onrender.com. 46 cases.
+
+| Metric | Result |
+| --- | --- |
+| Task success | 46/46 (100%) |
+| Constraint violations | 0 |
+| Could not run (LLM or network error) | 0 |
+| Tool calls per task, average | 2.4 |
+| Genie reply time, median / slowest | 2.6s / 6.1s |
+| LLM cost per task, average | $0.00257 |
+
+Cases that did not pass:
+
+- none
 <!-- EVALS END -->
 
 **One failure and what changed:** asked for a peach iced tea, Genie searched many times and then blamed the user's dairy allergy. The dataset has no drinks at all. The model only saw "0 results", so it guessed a reason. Now `search_restaurants` returns the true reason (`NOT_ON_TWIGGY`, `NOT_IN_CITY`, `CLOSED_NOW`, `BLOCKED_BY_PROFILE` or `OUTSIDE_FILTERS`), worked out by relaxing one rule at a time, and Genie is told every kind of dish Twiggy sells. We found this by hand and added it as eval case x5.
