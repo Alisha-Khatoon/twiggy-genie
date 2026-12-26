@@ -96,18 +96,27 @@ def dish_kind(name: str) -> str:
 
 
 @lru_cache
-def _kinds() -> dict[str, Dish]:
-    """One example of every kind of dish. The catalogue is fixed, so this is read once."""
+def _kinds() -> dict[str, tuple[Dish, set[str]]]:
+    """Every kind of dish: one example, and the cities where an open restaurant sells it.
+    The catalogue is fixed, so this is read once."""
+    kinds: dict[str, tuple[Dish, set[str]]] = {}
     with Session() as db:
-        return {dish_kind(d.name): d for d in db.scalars(select(Dish).order_by(Dish.name))}
+        for d in db.scalars(select(Dish).order_by(Dish.name)):
+            _, cities = kinds.setdefault(dish_kind(d.name), (d, set()))
+            if d.restaurant.is_open:
+                cities.add(d.restaurant.city)
+    return kinds
 
 
 def dish_kinds(user: User, diet=None, avoid=None) -> dict[str, list[str]]:
-    """Everything Twiggy sells, split by whether this user may eat it."""
+    """Everything Twiggy sells, split by whether this user can order it here and may eat it."""
     diets, avoid = _rules(user, diet, avoid)
-    result = {"safe": [], "blocked": []}
-    for kind, dish in _kinds().items():
-        result["blocked" if why_unsafe(dish, diets, avoid) else "safe"].append(kind)
+    result = {"safe": [], "blocked": [], "not_in_this_city": []}
+    for kind, (dish, cities) in _kinds().items():
+        if user.city not in cities:
+            result["not_in_this_city"].append(kind)
+        else:
+            result["blocked" if why_unsafe(dish, diets, avoid) else "safe"].append(kind)
     return result
 
 

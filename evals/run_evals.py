@@ -3,6 +3,7 @@
     python evals/run_evals.py                                   # local server
     python evals/run_evals.py --url https://your-app.onrender.com
     python evals/run_evals.py --only 1,6,11                     # a few cases
+    python evals/run_evals.py --resume                          # rerun only the cases that hit an ERROR
 
 Checks use the raw dataset files, not the app's own code, so a bug in the app cannot hide itself.
 """
@@ -149,6 +150,18 @@ def run_case(http, case, pause):
     return True, f"ordered ₹{orders[0]['total']}{' after asking twice' if asked_twice else ''}", broken, chat
 
 
+def run_with_retry(http, case, pause, tries=4):
+    """If our own internet drops, wait and restart the case with a fresh user. Wrong answers are never retried."""
+    for attempt in range(tries):
+        try:
+            return run_case(http, case, pause)
+        except httpx.TransportError:
+            if attempt == tries - 1:
+                raise
+            print(f"      network problem on case {case['id']}, retrying in 30s", flush=True)
+            time.sleep(30)
+
+
 def report(rows, url):
     done = [r for r in rows if r["status"] != "error"]
     turns = [t for r in done for t in r["turns"]]
@@ -177,24 +190,33 @@ def main():
     ap.add_argument("--url", default="http://localhost:8000")
     ap.add_argument("--only", default="", help="comma-separated case ids")
     ap.add_argument("--pause", type=float, default=8, help="seconds between messages, to stay under free rate limits")
+    ap.add_argument("--resume", action="store_true", help="keep finished results and rerun only errors. Use only if the app has not changed")
     args = ap.parse_args()
     cases = [c for f in ("data/intents.json", "evals/extra_intents.json") for c in json.loads((ROOT / f).read_text(encoding="utf-8"))]
     if args.only:
         cases = [c for c in cases if str(c["id"]) in args.only.split(",")]
 
+    results = ROOT / "evals/results.json"
+    finished = {}
+    if args.resume:
+        finished = {r["id"]: r for r in json.loads(results.read_text(encoding="utf-8")) if r["status"] != "error"}
+
     rows = []
     with httpx.Client(base_url=args.url, timeout=180) as http:
         for case in cases:
+            if case["id"] in finished:
+                rows.append(finished[case["id"]])
+                continue
             row = {"id": case["id"], "text": case["text"], "violations": [], "turns": [], "log": []}
             try:
-                ok, row["detail"], row["violations"], chat = run_case(http, case, args.pause)
+                ok, row["detail"], row["violations"], chat = run_with_retry(http, case, args.pause)
                 row["status"] = "pass" if ok and not row["violations"] else "fail"
                 row["turns"], row["log"] = [t["done"] for t in chat.turns], chat.log
             except (httpx.HTTPError, RuntimeError) as e:
                 row["status"], row["detail"] = "error", str(e)[:200]
             rows.append(row)
             print(f"{row['status'].upper():5} {row['id']!s:>3} {row['text'][:55]:55} {row['detail']} {row['violations'] or ''}", flush=True)
-            (ROOT / "evals/results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+            results.write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
 
     text = report(rows, args.url)
     print("\n" + text)

@@ -139,3 +139,11 @@ def test_unsafe_dish_kinds_are_marked_blocked(url):
     with Session() as db:
         kinds_ = services.dish_kinds(db.get(User, read_token(token_for(url, diet="eggetarian", allergens=["dairy"]))["sub"]))
     assert "Aloo Paratha" in kinds_["blocked"] and "Butter Chicken" in kinds_["blocked"] and "Idli Sambar" in kinds_["safe"]
+
+
+def test_dish_kinds_only_offers_what_the_city_sells(url):
+    from app.db import Session, User
+    with Session() as db:
+        pune = services.dish_kinds(db.get(User, read_token(token_for(url, city="Pune"))["sub"]))
+        mumbai = services.dish_kinds(db.get(User, read_token(token_for(url, city="Mumbai"))["sub"]))
+    assert "Hyderabadi Chicken Biryani" in pune["not_in_this_city"] and "Hyderabadi Chicken Biryani" in mumbai["safe"]
