@@ -108,6 +108,8 @@ Cases that did not pass:
 
 **One failure and what changed:** asked for a peach iced tea, Genie searched many times and then blamed the user's dairy allergy. The dataset has no drinks at all. The model only saw "0 results", so it guessed a reason. Now `search_restaurants` returns the true reason (`NOT_ON_TWIGGY`, `NOT_IN_CITY`, `CLOSED_NOW`, `BLOCKED_BY_PROFILE` or `OUTSIDE_FILTERS`), worked out by relaxing one rule at a time, and Genie is told every kind of dish Twiggy sells. We found this by hand and added it as eval case x5.
 
+**A failure the evals caught:** in the first full run, 37 cases passed, 8 could not run because of a network drop, and case 29 ("chicken biryani for two" in Pune) failed. No open restaurant in Pune sells biryani. When the user said "pick whatever is closest", Genie asked again and suggested a biryani that isn't sold there. Now the prompt treats "you pick" as a choice, and code gives Genie only the dishes sold in the user's city. The table above is the rerun after this fix.
+
 ## Known limits
 
 - Delivery time is measured from the city centre, because we do not geocode the typed address.
